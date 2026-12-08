@@ -55,10 +55,17 @@ function Icon({ name, size = 18 }) {
   if (name === "check") {
     return <svg {...common}><path d="m5 12 4 4L19 6" /></svg>;
   }
+  if (name === "trash") {
+    return (
+      <svg {...common}>
+        <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+      </svg>
+    );
+  }
   return null;
 }
 
-function TaskRow({ task, onOpen, onToggle }) {
+function TaskRow({ task, onOpen, onToggle, onDelete }) {
   return (
     <li className={`task-row${task.completed ? " task-row-completed" : ""}`}>
       <button
@@ -75,13 +82,22 @@ function TaskRow({ task, onOpen, onToggle }) {
         <span className="task-description">{task.description}</span>
         <span className="task-type">{task.type}</span>
       </button>
+      <button
+        className="row-delete-btn"
+        type="button"
+        onClick={() => onDelete(task.id)}
+        aria-label={`Eliminar ${task.title}`}
+        title="Eliminar tarea"
+      >
+        <Icon name="trash" size={16} />
+      </button>
     </li>
   );
 }
 
 export default function App() {
   const [tasks, setTasks] = useState(loadTasks);
-  const [view, setView] = useState("list");
+  const [view, setView] = useState("home");
   const [selectedId, setSelectedId] = useState(null);
   const [status, setStatus] = useState("pending");
   const [category, setCategory] = useState("Todas");
@@ -93,7 +109,7 @@ export default function App() {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
     } catch {
-      // La aplicación permanece operativa aunque el almacenamiento no esté disponible.
+      // Sin almacenamiento local disponible.
     }
   }, [tasks]);
 
@@ -108,12 +124,6 @@ export default function App() {
       return matchesStatus && matchesCategory;
     });
   }, [tasks, status, category]);
-
-  function openList(nextStatus = "pending") {
-    setStatus(nextStatus);
-    setCategory("Todas");
-    setView("list");
-  }
 
   function openNewTask() {
     setForm({ title: "", description: "", type: "Trabajo" });
@@ -138,8 +148,10 @@ export default function App() {
     setError("");
     if (view === "form" && editingId) {
       setView("detail");
-    } else {
+    } else if (view === "detail") {
       setView("list");
+    } else {
+      setView("home");
       setEditingId(null);
     }
   }
@@ -155,11 +167,11 @@ export default function App() {
     }
 
     if (editingId) {
-      setTasks((current) => current.map((task) =>
-        task.id === editingId
-          ? { ...task, title, description, type: form.type }
-          : task
-      ));
+      setTasks((current) =>
+        current.map((task) =>
+          task.id === editingId ? { ...task, title, description, type: form.type } : task
+        )
+      );
       setSelectedId(editingId);
       setView("detail");
     } else {
@@ -181,18 +193,21 @@ export default function App() {
   }
 
   function toggleTask(id) {
-    setTasks((current) => current.map((task) =>
-      task.id === id ? { ...task, completed: !task.completed } : task
-    ));
+    setTasks((current) =>
+      current.map((task) => (task.id === id ? { ...task, completed: !task.completed } : task))
+    );
   }
 
-  function deleteSelectedTask() {
-    if (!selectedTask) return;
-    const confirmed = window.confirm(`¿Eliminar la tarea "${selectedTask.title}"?`);
+  function deleteTaskById(id) {
+    const target = tasks.find((t) => t.id === id);
+    if (!target) return;
+    const confirmed = window.confirm(`¿Eliminar la tarea "${target.title}"?`);
     if (!confirmed) return;
-    setTasks((current) => current.filter((task) => task.id !== selectedTask.id));
-    setSelectedId(null);
-    setView("list");
+    setTasks((current) => current.filter((task) => task.id !== id));
+    if (selectedId === id) {
+      setSelectedId(null);
+      setView("list");
+    }
   }
 
   function openDetail(id) {
@@ -200,17 +215,24 @@ export default function App() {
     setView("detail");
   }
 
-  const pageTitle = view === "form"
-    ? (editingId ? "Editar tarea" : "Nueva tarea")
-    : view === "detail" ? "Detalle" : "Tareas";
+  const pageTitle =
+    view === "form"
+      ? editingId
+        ? "Editar tarea"
+        : "Agregar tarea"
+      : view === "detail"
+      ? "Detalles de tarea"
+      : view === "list"
+      ? "Lista de tareas"
+      : "Inicio";
 
   return (
     <div className="app-shell">
       <header className="app-header">
-        {view === "list" ? (
+        {view === "home" ? (
           <div className="header-content">
             <div>
-              <h1>Tareas</h1>
+              <h1>To-Do List</h1>
               <p className="task-summary">
                 <span>{pendingCount} {pendingCount === 1 ? "pendiente" : "pendientes"}</span>
                 <span className="summary-separator">·</span>
@@ -219,7 +241,7 @@ export default function App() {
             </div>
             <button className="add-button" type="button" onClick={openNewTask}>
               <Icon name="plus" size={17} />
-              <span>Nueva</span>
+              <span>Agregar</span>
             </button>
           </div>
         ) : (
@@ -234,6 +256,67 @@ export default function App() {
       </header>
 
       <main className="main-content">
+        {view === "home" && (
+          <section className="home-view" aria-label="Resumen de tareas">
+            <div className="summary-grid">
+              <button
+                type="button"
+                className="summary-card"
+                onClick={() => {
+                  setStatus("pending");
+                  setView("list");
+                }}
+              >
+                <span className="summary-value is-pending">{pendingCount}</span>
+                <span className="summary-label">Tareas pendientes</span>
+              </button>
+
+              <button
+                type="button"
+                className="summary-card"
+                onClick={() => {
+                  setStatus("completed");
+                  setView("list");
+                }}
+              >
+                <span className="summary-value is-done">{completedCount}</span>
+                <span className="summary-label">Tareas completadas</span>
+              </button>
+            </div>
+
+            <div className="category-breakdown">
+              <h2 className="section-heading">Pendientes por tipo</h2>
+              <ul className="breakdown-list">
+                {TASK_TYPES.map((type) => {
+                  const count = tasks.filter((t) => !t.completed && t.type === type).length;
+                  return (
+                    <li key={type}>
+                      <span>{type}</span>
+                      <strong>{count}</strong>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+
+            <div className="home-actions">
+              <button
+                className="primary-button"
+                type="button"
+                onClick={() => {
+                  setStatus("pending");
+                  setView("list");
+                }}
+              >
+                Ver lista de tareas
+              </button>
+              <button className="secondary-button" type="button" onClick={openNewTask}>
+                Agregar nueva tarea
+              </button>
+            </div>
+          </section>
+        )}
+
         {view === "list" && (
           <section aria-label="Lista de tareas">
             <div className="list-toolbar">
@@ -261,7 +344,9 @@ export default function App() {
                 <span className="sr-only">Filtrar por tipo</span>
                 <select value={category} onChange={(event) => setCategory(event.target.value)}>
                   <option value="Todas">Todos los tipos</option>
-                  {TASK_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+                  {TASK_TYPES.map((type) => (
+                    <option key={type} value={type}>{type}</option>
+                  ))}
                 </select>
               </label>
             </div>
@@ -269,7 +354,13 @@ export default function App() {
             {visibleTasks.length > 0 ? (
               <ul className="task-list">
                 {visibleTasks.map((task) => (
-                  <TaskRow key={task.id} task={task} onOpen={openDetail} onToggle={toggleTask} />
+                  <TaskRow
+                    key={task.id}
+                    task={task}
+                    onOpen={openDetail}
+                    onToggle={toggleTask}
+                    onDelete={deleteTaskById}
+                  />
                 ))}
               </ul>
             ) : (
@@ -290,7 +381,9 @@ export default function App() {
                 value={form.title}
                 maxLength={90}
                 autoFocus
-                onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, title: event.target.value }))
+                }
                 aria-invalid={Boolean(error && !form.title.trim())}
               />
             </div>
@@ -302,7 +395,9 @@ export default function App() {
                 value={form.description}
                 rows={4}
                 maxLength={500}
-                onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, description: event.target.value }))
+                }
                 aria-invalid={Boolean(error && !form.description.trim())}
               />
             </div>
@@ -312,9 +407,13 @@ export default function App() {
               <select
                 id="task-type"
                 value={form.type}
-                onChange={(event) => setForm((current) => ({ ...current, type: event.target.value }))}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, type: event.target.value }))
+                }
               >
-                {TASK_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+                {TASK_TYPES.map((type) => (
+                  <option key={type} value={type}>{type}</option>
+                ))}
               </select>
             </div>
 
@@ -327,28 +426,41 @@ export default function App() {
           </form>
         )}
 
-        {view === "detail" && (
-          selectedTask ? (
+        {view === "detail" &&
+          (selectedTask ? (
             <section className="detail-view">
               <div className="detail-meta">
                 <span>{selectedTask.type}</span>
-                <span className="detail-status">{selectedTask.completed ? "Completada" : "Pendiente"}</span>
+                <span className="detail-status">
+                  {selectedTask.completed ? "Completada" : "Pendiente"}
+                </span>
               </div>
               <h2>{selectedTask.title}</h2>
               <p className="detail-description">{selectedTask.description}</p>
 
               <div className="detail-actions">
-                <button className="primary-button" type="button" onClick={() => toggleTask(selectedTask.id)}>
+                <button
+                  className="primary-button"
+                  type="button"
+                  onClick={() => toggleTask(selectedTask.id)}
+                >
                   {selectedTask.completed ? "Marcar como pendiente" : "Marcar como completada"}
                 </button>
-                <button className="secondary-button" type="button" onClick={openEditTask}>Editar</button>
-                <button className="delete-button" type="button" onClick={deleteSelectedTask}>Eliminar tarea</button>
+                <button className="secondary-button" type="button" onClick={openEditTask}>
+                  Editar
+                </button>
+                <button
+                  className="delete-button"
+                  type="button"
+                  onClick={() => deleteTaskById(selectedTask.id)}
+                >
+                  Eliminar tarea
+                </button>
               </div>
             </section>
           ) : (
             <p className="empty-state">Esta tarea ya no está disponible.</p>
-          )
-        )}
+          ))}
       </main>
     </div>
   );
